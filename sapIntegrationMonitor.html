@@ -1,0 +1,178 @@
+<template>
+    <lightning-card title="SAP S/4HANA Integration Monitor & Operations" icon-name="standard:dashboard_ea">
+        <!-- Quick Action Buttons -->
+        <div slot="actions">
+            <lightning-button-group>
+                <lightning-button
+                    label="Run Recovery"
+                    icon-name="utility:refresh"
+                    variant="neutral"
+                    onclick={handleRunRecovery}
+                    disabled={isProcessingAction}>
+                </lightning-button>
+                <lightning-button
+                    label="Process Retries"
+                    icon-name="utility:redo"
+                    variant="neutral"
+                    onclick={handleProcessRetries}
+                    disabled={isProcessingAction}>
+                </lightning-button>
+                <lightning-button
+                    label="Reconcile Account"
+                    icon-name="utility:check"
+                    variant="neutral"
+                    onclick={handleOpenReconcileModal}>
+                </lightning-button>
+                <lightning-button-icon
+                    icon-name="utility:loop"
+                    alternative-text="Refresh All"
+                    onclick={handleRefreshAll}>
+                </lightning-button-icon>
+            </lightning-button-group>
+        </div>
+
+        <div class="slds-p-around_medium">
+            <!-- KPI CARDS -->
+            <div class="slds-grid slds-wrap slds-gutters slds-m-bottom_medium">
+                <!-- Success Rate KPI -->
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5 slds-m-bottom_small">
+                    <div class="slds-box slds-box_small slds-theme_shade slds-text-align_center">
+                        <p class="slds-text-title_caps slds-text-color_weak">Success Rate</p>
+                        <h2 class="slds-text-heading_large slds-text-color_success font-bold">{kpis.successRate}%</h2>
+                        <p class="slds-text-body_small slds-text-color_weak">{kpis.totalSynced} of {kpis.totalRequests} Synced</p>
+                    </div>
+                </div>
+
+                <!-- Total Synced -->
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5 slds-m-bottom_small">
+                    <div class="slds-box slds-box_small slds-theme_shade slds-text-align_center">
+                        <p class="slds-text-title_caps slds-text-color_weak">SAP Synced</p>
+                        <h2 class="slds-text-heading_large font-bold">{kpis.totalSynced}</h2>
+                        <p class="slds-text-body_small slds-text-color_weak">Active Business Partners</p>
+                    </div>
+                </div>
+
+                <!-- In-Flight -->
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5 slds-m-bottom_small">
+                    <div class="slds-box slds-box_small slds-theme_shade slds-text-align_center">
+                        <p class="slds-text-title_caps slds-text-color_weak">In-Flight / Queued</p>
+                        <h2 class="slds-text-heading_large slds-text-color_info font-bold">{kpis.totalInFlight}</h2>
+                        <p class="slds-text-body_small slds-text-color_weak">Current processing</p>
+                    </div>
+                </div>
+
+                <!-- Failures / Requires Review -->
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5 slds-m-bottom_small">
+                    <div class="slds-box slds-box_small slds-theme_shade slds-text-align_center">
+                        <p class="slds-text-title_caps slds-text-color_weak">Failed / Review</p>
+                        <h2 class="slds-text-heading_large slds-text-color_error font-bold">{totalErrors}</h2>
+                        <p class="slds-text-body_small slds-text-color_weak">{kpis.totalFailed} Failed | {kpis.totalRequiresReview} Review</p>
+                    </div>
+                </div>
+
+                <!-- Average Latency -->
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-5 slds-m-bottom_small">
+                    <div class="slds-box slds-box_small slds-theme_shade slds-text-align_center">
+                        <p class="slds-text-title_caps slds-text-color_weak">Avg SAP Latency</p>
+                        <h2 class="slds-text-heading_large font-bold">{kpis.avgDurationMs} <span class="slds-text-body_small">ms</span></h2>
+                        <p class="slds-text-body_small slds-text-color_weak">HTTP round-trip</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FILTERS RIBBON -->
+            <div class="slds-grid slds-wrap slds-gutters slds-grid_vertical-align-end slds-m-bottom_small">
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_4-of-12">
+                    <lightning-input
+                        type="search"
+                        label="Search Logs"
+                        placeholder="Search Account, BP ID, or Log #..."
+                        value={searchKey}
+                        onchange={handleSearchChange}>
+                    </lightning-input>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_3-of-12">
+                    <lightning-combobox
+                        label="Status"
+                        value={statusFilter}
+                        options={statusOptions}
+                        onchange={handleStatusChange}>
+                    </lightning-combobox>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_3-of-12">
+                    <lightning-combobox
+                        label="Outcome Class"
+                        value={outcomeFilter}
+                        options={outcomeOptions}
+                        onchange={handleOutcomeChange}>
+                    </lightning-combobox>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-12 slds-text-align_right">
+                    <lightning-combobox
+                        label="Limit"
+                        value={queryLimit}
+                        options={limitOptions}
+                        onchange={handleLimitChange}>
+                    </lightning-combobox>
+                </div>
+            </div>
+
+            <!-- LOGS DATATABLE -->
+            <div style="min-height: 350px; max-height: 600px; overflow-y: auto;" class="slds-border_top slds-border_bottom">
+                <template if:true={isLoadingLogs}>
+                    <div class="slds-is-relative" style="height: 250px;">
+                        <lightning-spinner alternative-text="Loading audit logs..." size="medium"></lightning-spinner>
+                    </div>
+                </template>
+                <template if:false={isLoadingLogs}>
+                    <template if:true={hasLogs}>
+                        <lightning-datatable
+                            key-field="Id"
+                            data={logs}
+                            columns={logColumns}
+                            hide-checkbox-column>
+                        </lightning-datatable>
+                    </template>
+                    <template if:false={hasLogs}>
+                        <div class="slds-p-around_large slds-text-align_center">
+                            <p class="slds-text-heading_small slds-text-color_weak">No integration logs match the current filter criteria.</p>
+                        </div>
+                    </template>
+                </template>
+            </div>
+        </div>
+    </lightning-card>
+
+    <!-- ON-DEMAND RECONCILE MODAL -->
+    <template if:true={showReconcileModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open slds-modal_small">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title="Close" onclick={handleCloseReconcileModal}>
+                        <lightning-icon icon-name="utility:close" alternative-text="close" variant="inverse" size="small"></lightning-icon>
+                        <span class="slds-assistive-text">Close</span>
+                    </button>
+                    <h2 class="slds-text-heading_medium">On-Demand Account Reconciliation</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p class="slds-m-bottom_small">
+                        Enter a Salesforce Account ID (18-character or 15-character Id) to query SAP S/4HANA by External Reference (<code>SF-&lt;AccountId&gt;</code>) and heal any stuck or missing status:
+                    </p>
+                    <lightning-input
+                        label="Account Record ID"
+                        placeholder="001g500000..."
+                        value={reconcileAccountId}
+                        onchange={handleReconcileIdChange}
+                        required>
+                    </lightning-input>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Cancel" onclick={handleCloseReconcileModal} class="slds-m-right_x-small"></lightning-button>
+                    <lightning-button variant="brand" label="Reconcile with SAP" onclick={handleExecuteReconcileAccount} disabled={isReconcileDisabled}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>
+

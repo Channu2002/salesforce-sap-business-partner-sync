@@ -1,0 +1,172 @@
+<template>
+    <lightning-card title="SAP S/4HANA Bulk Synchronization Console" icon-name="standard:data_integration_rules">
+        <div class="slds-p-around_medium">
+            <lightning-tabset variant="scoped">
+                <!-- TAB 1: ACCOUNTS SYNCHRONIZATION -->
+                <lightning-tab label="Account Selection & Sync" icon-name="standard:account">
+                    <!-- Active Bulk Job Progress Banner -->
+                    <template if:true={activeJob}>
+                        <div class="slds-box slds-theme_shade slds-m-bottom_medium">
+                            <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_small">
+                                <div class="slds-col slds-grow">
+                                    <h3 class="slds-text-heading_small font-bold">
+                                        Active Bulk Sync Job: {activeJob.Name}
+                                        <span class={activeJobBadgeClass} style="margin-left: 8px;">{activeJob.Status__c}</span>
+                                    </h3>
+                                </div>
+                                <div class="slds-col slds-no-flex">
+                                    <template if:true={canCancelActiveJob}>
+                                        <lightning-button label="Cancel Job" variant="destructive-outline" size="small" onclick={handleCancelActiveJob}></lightning-button>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <lightning-progress-bar value={jobProgressPercent} variant="circular" size="large"></lightning-progress-bar>
+
+                            <div class="slds-grid slds-grid_align-spread slds-m-top_small slds-text-body_small">
+                                <div><strong>Total:</strong> {activeJob.Total_Records__c}</div>
+                                <div><strong>Eligible:</strong> {activeJob.Eligible_Records__c}</div>
+                                <div class="slds-text-color_success"><strong>Success:</strong> {activeJob.Success_Count__c}</div>
+                                <div class="slds-text-color_error"><strong>Failed:</strong> {activeJob.Failed_Count__c}</div>
+                                <div class="slds-text-color_weak"><strong>Skipped:</strong> {activeJob.Skipped_Count__c}</div>
+                            </div>
+
+                            <template if:true={activeJob.Error_Summary__c}>
+                                <div class="slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_warning slds-m-top_small" role="alert">
+                                    <span class="slds-assistive-text">warning</span>
+                                    <h2>{activeJob.Error_Summary__c}</h2>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- Filter Ribbon & Actions -->
+                    <div class="slds-grid slds-wrap slds-gutters slds-grid_vertical-align-end slds-m-bottom_medium">
+                        <div class="slds-col slds-size_1-of-1 slds-medium-size_4-of-12">
+                            <lightning-input
+                                type="search"
+                                label="Search Accounts"
+                                placeholder="Search by name..."
+                                value={searchKey}
+                                onchange={handleSearchChange}>
+                            </lightning-input>
+                        </div>
+                        <div class="slds-col slds-size_1-of-1 slds-medium-size_3-of-12">
+                            <lightning-combobox
+                                label="Sync Status Filter"
+                                value={statusFilter}
+                                options={statusFilterOptions}
+                                onchange={handleStatusFilterChange}>
+                            </lightning-combobox>
+                        </div>
+                        <div class="slds-col slds-size_1-of-1 slds-medium-size_5-of-12 slds-text-align_right slds-m-top_small">
+                            <lightning-button-icon
+                                icon-name="utility:refresh"
+                                alternative-text="Refresh"
+                                class="slds-m-right_x-small"
+                                onclick={handleRefreshAccounts}>
+                            </lightning-button-icon>
+                            <span class="slds-badge slds-m-right_small">{selectedCount} Selected</span>
+                            <lightning-button
+                                variant="brand"
+                                label="Sync Selected to SAP"
+                                icon-name="utility:sync"
+                                disabled={isSyncDisabled}
+                                onclick={handleOpenConfirmModal}>
+                            </lightning-button>
+                        </div>
+                    </div>
+
+                    <!-- Accounts Datatable -->
+                    <div style="min-height: 320px; max-height: 520px; overflow-y: auto;" class="slds-border_top slds-border_bottom">
+                        <template if:true={isLoadingAccounts}>
+                            <div class="slds-is-relative" style="height: 200px;">
+                                <lightning-spinner alternative-text="Loading Accounts..." size="medium"></lightning-spinner>
+                            </div>
+                        </template>
+                        <template if:false={isLoadingAccounts}>
+                            <template if:true={hasAccounts}>
+                                <lightning-datatable
+                                    key-field="Id"
+                                    data={accounts}
+                                    columns={accountColumns}
+                                    selected-rows={selectedRowIds}
+                                    onrowselection={handleRowSelection}>
+                                </lightning-datatable>
+                            </template>
+                            <template if:false={hasAccounts}>
+                                <div class="slds-illustration slds-illustration_small slds-p-around_large slds-text-align_center">
+                                    <div class="slds-text-longform">
+                                        <h3 class="slds-text-heading_small">No accounts found</h3>
+                                        <p class="slds-text-body_regular">Adjust your search term or status filter above.</p>
+                                    </div>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
+                </lightning-tab>
+
+                <!-- TAB 2: BULK JOB AUDIT & HISTORY -->
+                <lightning-tab label="Bulk Job History" icon-name="standard:process">
+                    <div class="slds-grid slds-grid_align-end slds-m-bottom_small">
+                        <lightning-button-icon
+                            icon-name="utility:refresh"
+                            alternative-text="Refresh History"
+                            onclick={handleRefreshHistory}>
+                        </lightning-button-icon>
+                    </div>
+
+                    <div style="min-height: 250px;">
+                        <template if:true={isLoadingHistory}>
+                            <div class="slds-is-relative" style="height: 150px;">
+                                <lightning-spinner alternative-text="Loading history..." size="medium"></lightning-spinner>
+                            </div>
+                        </template>
+                        <template if:false={isLoadingHistory}>
+                            <lightning-datatable
+                                key-field="Id"
+                                data={recentJobs}
+                                columns={historyColumns}
+                                hide-checkbox-column>
+                            </lightning-datatable>
+                        </template>
+                    </div>
+                </lightning-tab>
+            </lightning-tabset>
+        </div>
+    </lightning-card>
+
+    <!-- Confirmation Modal Dialog -->
+    <template if:true={showConfirmModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open slds-modal_small">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title="Close" onclick={handleCloseConfirmModal}>
+                        <lightning-icon icon-name="utility:close" alternative-text="close" variant="inverse" size="small"></lightning-icon>
+                        <span class="slds-assistive-text">Close</span>
+                    </button>
+                    <h2 class="slds-text-heading_medium">Confirm Bulk SAP Synchronization</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p class="slds-m-bottom_small">
+                        You have selected <strong>{selectedCount}</strong> account(s) to synchronize with SAP S/4HANA Cloud.
+                    </p>
+                    <div class="slds-scoped-notification slds-media slds-media_center slds-theme_info" role="status">
+                        <div class="slds-media__figure">
+                            <lightning-icon icon-name="utility:info" size="small" variant="inverse"></lightning-icon>
+                        </div>
+                        <div class="slds-media__body">
+                            <p>An asynchronous Apex Batch job will process these accounts with rate-limiting, error isolation, and SAP Business Partner ID assignment.</p>
+                        </div>
+                    </div>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Cancel" onclick={handleCloseConfirmModal} class="slds-m-right_x-small"></lightning-button>
+                    <lightning-button variant="brand" label="Start Bulk Sync" onclick={handleExecuteBulkSync}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>
+

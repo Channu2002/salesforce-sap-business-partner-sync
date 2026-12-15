@@ -1,0 +1,99 @@
+<template>
+    <lightning-card title="SAP S/4HANA Business Partner" icon-name="standard:account">
+        <div class="slds-p-around_medium">
+            <!-- Loading Spinner -->
+            <template if:true={isLoading}>
+                <div class="slds-is-relative slds-m-bottom_medium" style="height: 60px;">
+                    <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+                </div>
+            </template>
+
+            <!-- Status Banner & Details -->
+            <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_medium">
+                <div class="slds-col slds-size_1-of-2">
+                    <p class="slds-text-title_caps slds-m-bottom_xx-small">Sync Status</p>
+                    <span class={statusBadgeClass}>{displayStatus}</span>
+                </div>
+                <div class="slds-col slds-size_1-of-2">
+                    <p class="slds-text-title_caps slds-m-bottom_xx-small">SAP Business Partner ID</p>
+                    <template if:true={hasBusinessPartnerId}>
+                        <p class="slds-text-heading_small slds-text-color_success font-bold">
+                            {syncStatus.businessPartnerId}
+                        </p>
+                    </template>
+                    <template if:false={hasBusinessPartnerId}>
+                        <p class="slds-text-body_regular slds-text-color_weak">— Not Assigned —</p>
+                    </template>
+                </div>
+            </div>
+
+            <!-- In-Flight Processing Message -->
+            <template if:true={isProcessing}>
+                <div class="slds-scoped-notification slds-media slds-media_center slds-theme_info slds-m-bottom_medium" role="status">
+                    <div class="slds-media__figure">
+                        <lightning-icon icon-name="utility:clock" size="small" variant="inverse"></lightning-icon>
+                    </div>
+                    <div class="slds-media__body">
+                        <p>A synchronization request is currently in progress. Updates will appear automatically.</p>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Error Notification -->
+            <template if:true={hasError}>
+                <div class="slds-scoped-notification slds-media slds-media_center slds-theme_error slds-m-bottom_medium" role="alert">
+                    <div class="slds-media__figure">
+                        <lightning-icon icon-name="utility:error" size="small" variant="inverse"></lightning-icon>
+                    </div>
+                    <div class="slds-media__body">
+                        <p><strong>Last Sync Error:</strong> {syncStatus.lastError}</p>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Last Sync Timestamp -->
+            <template if:true={syncStatus.lastSyncAt}>
+                <div class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
+                    Last synchronized: <lightning-formatted-date-time value={syncStatus.lastSyncAt} year="numeric" month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                </div>
+            </template>
+
+            <!-- Action Buttons -->
+            <div class="slds-border_top slds-p-top_small slds-grid slds-grid_align-end">
+                <template if:true={canSync}>
+                    <lightning-button variant="brand" label="Sync to SAP" icon-name="utility:sync" onclick={handleOpenConfirm}></lightning-button>
+                </template>
+                <template if:true={canRetry}>
+                    <lightning-button variant="brand-outline" label="Retry Sync" icon-name="utility:refresh" onclick={handleOpenConfirm}></lightning-button>
+                </template>
+                <template if:true={isSynced}>
+                    <lightning-button variant="neutral" label="Synchronized" icon-name="utility:check" disabled></lightning-button>
+                </template>
+            </div>
+        </div>
+    </lightning-card>
+
+    <!-- Confirmation Modal Dialog -->
+    <template if:true={showConfirmModal}>
+        <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open slds-modal_small">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title="Close" onclick={handleCloseConfirm}>
+                        <lightning-icon icon-name="utility:close" alternative-text="close" variant="inverse" size="small"></lightning-icon>
+                        <span class="slds-assistive-text">Close</span>
+                    </button>
+                    <h2 class="slds-text-heading_medium slds-hyphenate">Confirm SAP Synchronization</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <p>Are you sure you want to send this Account to SAP S/4HANA to generate an official Business Partner record?</p>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button variant="neutral" label="Cancel" onclick={handleCloseConfirm} class="slds-m-right_x-small"></lightning-button>
+                    <lightning-button variant="brand" label="Confirm & Sync" onclick={handleExecuteSync}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>
+
